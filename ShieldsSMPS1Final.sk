@@ -1,0 +1,321 @@
+# ==============================================
+# ✨ Ultimate Shields & Dragon Sword Skript
+# ==============================================
+
+# ---------------------------
+# OPTIONS / COOLDOWNS
+# ---------------------------
+options:
+    cooldown.explosive: 90 seconds
+    cooldown.lightning: 75 seconds
+    cooldown.push: 60 seconds
+    cooldown.fire: 60 seconds
+    cooldown.wither: 60 seconds
+    cooldown.poison: 60 seconds
+    cooldown.slowing: 60 seconds
+    cooldown.heart: 75 seconds
+    cooldown.slowfall: 45 seconds
+    cooldown.shieldwall: 105 seconds
+    cooldown.dragonsword: 45 seconds
+
+# ---------------------------
+# SHIELD NAMES
+# ---------------------------
+set {_shields::*} to "§cFire Shield", "§fPush Shield", "§eLightning Shield", "§bHeart Shield", "§5Slowing Shield", "§7Explosion Shield", "§9SlowFall Shield", "§aPoison Shield", "§8Wither Shield", "§6Shield Wall"
+
+# ---------------------------
+# FIRST JOIN → Give OG Shield
+# ---------------------------
+on first join:
+    set {_s} to random({_shields::*})
+    give player diamond_shield named {_s}
+    set {ogshield.%player%} to {_s}
+    make unbreakable player's tool
+    send "&aYou received your permanent shield: %{ogshield.%player%}%!"
+
+# On join → ensure only OG shield
+on join:
+    if {ogshield.%player%} is set:
+        loop all items in player's inventory:
+            if name of loop-item is in {_shields::*}:
+                if name of loop-item != {ogshield.%player%}:
+                    remove loop-item
+        if player does not have a diamond_shield named {ogshield.%player%}:
+            give player diamond_shield named {ogshield.%player%}
+            make unbreakable player's tool
+
+# Prevent picking up extra shields
+on pickup of diamond_shield:
+    if name of event-item is in {_shields::*}:
+        if {ogshield.%player%} is set:
+            if name of event-item != {ogshield.%player%}:
+                cancel event
+                send "&cYou already have your OG shield (%{ogshield.%player%}%)."
+
+# Safety check every 10s
+every 10 seconds:
+    loop all players:
+        if {ogshield.%loop-player%} is set:
+            loop all items in loop-player's inventory:
+                if name of loop-item is in {_shields::*}:
+                    if name of loop-item != {ogshield.%loop-player%}:
+                        remove loop-item
+
+# ---------------------------
+# SHIELD CHANGER (LOOT CHEST)
+# ---------------------------
+on loot generate:
+    if "%event-block%" contains "chest":
+        chance of 20%:
+            set {_loot} to skull of "MHF_Steve" named "&bShield Changer"
+            add {_loot} to event-block's inventory
+
+# Right click with Shield Changer → open GUI
+on right click with skull:
+    if name of clicked item is "&bShield Changer":
+        open chest inventory with size 3 named "&bShield Swap" to player
+        loop {_shields::*}:
+            set slot loop-index of player's current inventory to diamond_shield named loop-value
+
+on inventory click:
+    if name of event-inventory is "&bShield Swap":
+        cancel event
+        if clicked item is set:
+            set {ogshield.%player%} to name of clicked item
+            clear player's current inventory
+            give player clicked item
+            make unbreakable player's tool
+            close player's inventory
+            send "&aYou swapped your shield to %{ogshield.%player%}%!"
+
+# ---------------------------
+# SHIELD PASSIVES / AURAS
+# ---------------------------
+every 5 ticks:
+    loop all players:
+        # Fire Shield → Fire resistance
+        if loop-player is holding diamond_shield named "§cFire Shield" or loop-player's off hand item is diamond_shield named "§cFire Shield":
+            apply potion of fire resistance to loop-player for 10 seconds
+
+        # SlowFall Shield → Cancel fall damage
+        if loop-player is holding diamond_shield named "§9SlowFall Shield" or loop-player's off hand item is diamond_shield named "§9SlowFall Shield":
+            apply potion of slow falling to loop-player for 10 seconds
+
+# Cancel fall damage
+on damage of player:
+    if victim is holding diamond_shield named "§9SlowFall Shield" or victim's off hand item is diamond_shield named "§9SlowFall Shield":
+        if damage cause is fall:
+            cancel event
+
+# Foot Particle Aura
+every 1 second:
+    loop all players:
+        set {_shield} to name of loop-player's tool
+        if {_shield} is not set:
+            set {_shield} to name of loop-player's off hand item
+
+        if {_shield} = "§cFire Shield":
+            play effect flame at loop-player offset by 0, -1, 0
+            play effect lava at loop-player offset by 0, -1, 0
+
+        if {_shield} = "§fPush Shield":
+            play effect cloud at loop-player offset by 0, -1, 0
+
+        if {_shield} = "§eLightning Shield":
+            play effect crit at loop-player offset by 0, -1, 0
+
+        if {_shield} = "§bHeart Shield":
+            play effect heart at loop-player offset by 0, -1, 0
+
+        if {_shield} = "§5Slowing Shield":
+            play effect witch at loop-player offset by 0, -1, 0
+
+        if {_shield} = "§7Explosion Shield":
+            play effect explosion at loop-player offset by 0, -1, 0
+
+        if {_shield} = "§9SlowFall Shield":
+            play effect bubble at loop-player offset by 0, -1, 0
+
+        if {_shield} = "§aPoison Shield":
+            play effect slime at loop-player offset by 0, -1, 0
+
+        if {_shield} = "§8Wither Shield":
+            play effect smoke at loop-player offset by 0, -1, 0
+            play effect soul at loop-player offset by 0, -1, 0
+
+        if {_shield} = "§6Shield Wall":
+            play effect barrier at loop-player offset by 0, -1, 0
+
+# ---------------------------
+# DOUBLE RIGHT CLICK → ACTIVATE ABILITY
+# ---------------------------
+on right click:
+    if event-item is diamond_shield:
+        if name of event-item is in {_shields::*}:
+            if {lastclick.%player%} is not set:
+                set {lastclick.%player%} to now
+            else:
+                if difference between {lastclick.%player%} and now < 10 ticks:
+                    execute ability for player with name of event-item
+                delete {lastclick.%player%}
+            stop
+            set {lastclick.%player%} to now
+
+# ---------------------------
+# ABILITIES
+# ---------------------------
+function execute ability(p: player, shield: text):
+    # Cooldown check
+    if {cooldown.%{p}%.%shield%} is set:
+        if difference between {cooldown.%{p}%.%shield%} and now < {@cooldown.%shield%}:
+            send "&cThat shield is still cooling down!" to p
+            stop
+    # --- Shield Abilities ---
+    if shield = "§cFire Shield":
+        loop all entities in radius 5 around p:
+            if loop-entity is not p:
+                damage loop-entity by 4
+                set loop-entity on fire for 5 seconds
+        play effect flame at p
+        set {cooldown.%{p}%.%shield%} to now
+
+    if shield = "§fPush Shield":
+        loop all players in radius 6 around p:
+            if loop-player != p:
+                push loop-player upwards at 1
+                push loop-player backwards from p at 2
+        play effect cloud at p
+        set {cooldown.%{p}%.%shield%} to now
+
+    if shield = "§eLightning Shield":
+        loop 5 times:
+            wait 1 second
+            loop all players in radius 6 around p:
+                if loop-player != p:
+                    strike lightning at loop-player
+                    damage loop-player by 4
+        play sound "entity.lightning_bolt.thunder" at p
+        set {cooldown.%{p}%.%shield%} to now
+
+    if shield = "§bHeart Shield":
+        apply potion of absorption 5 to p for 8 seconds
+        play effect heart at p
+        set {cooldown.%{p}%.%shield%} to now
+
+    if shield = "§5Slowing Shield":
+        loop all players in radius 6 around p:
+            if loop-player != p:
+                apply potion of slowness 3 to loop-player for 5 seconds
+                apply potion of weakness 1 to loop-player for 5 seconds
+        play effect slime at p
+        set {cooldown.%{p}%.%shield%} to now
+
+    if shield = "§7Explosion Shield":
+        create explosion at p with force 2 and no fire and no damage
+        loop all entities in radius 5 around p:
+            if loop-entity != p:
+                damage loop-entity by 10
+        play sound "entity.generic.explode" at p
+        set {cooldown.%{p}%.%shield%} to now
+
+    if shield = "§9SlowFall Shield":
+        apply potion of slow falling to p for 10 seconds
+        play effect cloud at p
+        set {cooldown.%{p}%.%shield%} to now
+
+    if shield = "§aPoison Shield":
+        loop all players in radius 6 around p:
+            if loop-player != p:
+                apply potion of poison 3 to loop-player for 5 seconds
+                apply potion of nausea to loop-player for 5 seconds
+        play effect villager angry at p
+        set {cooldown.%{p}%.%shield%} to now
+
+    if shield = "§8Wither Shield":
+        loop all players in radius 6 around p:
+            if loop-player != p:
+                apply potion of wither 3 to loop-player for 4 seconds
+        play effect smoke at p
+        set {cooldown.%{p}%.%shield%} to now
+
+    if shield = "§6Shield Wall":
+        create barrier around p with size 16x16 and height 8
+        wait 10 seconds
+        remove that barrier
+        play sound "block.anvil.land" at p
+        set {cooldown.%{p}%.%shield%} to now
+
+# ---------------------------
+# PASSIVE COMBAT PROCS
+# ---------------------------
+on damage of entity:
+    attacker is a player
+    set {_i} to attacker's tool
+    if {_i} is not set:
+        set {_i} to attacker's off hand item
+
+    # Lightning Shield → 10% chance lightning on hit
+    if name of {_i} = "§eLightning Shield":
+        chance of 10%:
+            strike lightning at victim
+            damage victim by 4
+            send "&e⚡ Your Lightning Shield strikes with fury!" to attacker
+
+    # Heart Shield → 5% chance Regeneration IV
+    if name of {_i} = "§bHeart Shield":
+        chance of 5%:
+            apply potion of regeneration 4 to attacker for 5 seconds
+            send "&d❤ Your Heart Shield fills you with life!" to attacker
+
+    # Shield Wall → 10% chance freeze for 2s
+    if name of {_i} = "§6Shield Wall":
+        chance of 10%:
+            set velocity of victim to 0,0,0
+            apply potion of slowness 255 to victim for 2 seconds
+            send "&b❄ Your Shield Wall freezes your foe in place!" to attacker
+            send "&c❄ You’ve been frozen solid!" to victim
+
+# ---------------------------
+# DRAGON SWORD
+# ---------------------------
+on right click:
+    if player is holding netherite_sword named "§5Dragon Sword":
+        if {dragonsword.cooldown.%player%} is set:
+            if difference between {dragonsword.cooldown.%player%} and now < {@cooldown.dragonsword}:
+                send "&cThe Dragon Sword is still recharging!" to player
+                stop
+        if player has dragon_breath:
+            remove 1 dragon_breath from player
+            launch fireball from player at speed 1
+            set {dragonsword.cooldown.%player%} to now
+            send "&5🔥 You unleash dragon fire!" to player
+        else:
+            send "&cYou need Dragon’s Breath to fire this weapon!" to player
+
+on explode:
+    if projectile is fireball:
+        cancel event # prevent terrain damage
+        loop all entities in radius 4 around event-location:
+            if loop-entity != shooter:
+                if distance between loop-entity and event-location <= 1.5:
+                    damage loop-entity by 16
+                else:
+                    damage loop-entity by 10
+        play effect dragon_breath at event-location
+        play sound "entity.ender_dragon.growl" at event-location
+
+# ---------------------------
+# DRAGON SWORD CRAFTING
+# ---------------------------
+on load:
+    register new shaped recipe for netherite_sword named "§5Dragon Sword":
+        recipe:
+        - diamond_block, dragon_egg, diamond_block
+        - netherite_ingot, netherite_sword, netherite_ingot
+        - diamond_block, netherite_ingot, diamond_block
+        result: netherite_sword named "§5Dragon Sword"
+
+on craft:
+    if result is netherite_sword named "§5Dragon Sword":
+        set the result's unbreakable state to true
+        set lore of result to "&5Forged with the Dragon’s essence. Consumes Dragon Breath to fire blasts."
